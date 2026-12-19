@@ -20,6 +20,7 @@ ENGINE_BACKEND_COMMANDS = {
     "hermes": "hermes",
     "codex": "codex",
     "dsh": "dsh",
+    "pi": "pi",
     "atomcode": "atomcode",
     "hwcloud": "hwcloud",
     "aishell-dsh": "aishell",
@@ -38,7 +39,7 @@ _CACHE_LOCK = threading.Lock()
 _MISSING_CLI_RE = re.compile(
     r"(cli\s+not\s+found|not\s+found\s+in\s+path)", re.I)
 _COMMAND_NOT_FOUND_RE = re.compile(
-    r"\b(?:codearts|opencode|hermes|hwcloud|aishell|codex|dsh|atomcode|cursor)"
+    r"\b(?:codearts|opencode|hermes|hwcloud|aishell|codex|dsh|pi|atomcode|cursor)"
     r"(?:\s+cli)?\s*(?::\s*|\s+)(?:command\s+)?not\s+found\b", re.I)
 #: worker 探针自述「未安装」（skip 的固定 reason）：探针上下文可信，只用于探针映射，
 #: 不参与任务失败文案判定（避免「包未安装 / 命令缺失」被误判为后端不可用）。

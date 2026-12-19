@@ -340,6 +340,7 @@ def engine_skill_dirs(engine_name: str) -> list[str]:
         #   user-dsh     <dshHome>/skills               （← 平台投送落点，本行即此）
         # 另有 customSkillDirs 可配置，但平台按现有约定只投 user 级。
         "dsh": [os.path.join(home, ".dsh", "skills")],
+        "pi": [os.path.join(os.path.expanduser(os.environ.get("PI_HOME") or "~/.pi"), "skills")],
         "atomcode": [os.path.join(os.path.expanduser(os.environ.get("ATOMCODE_HOME") or "~/.atomcode"), "skills")],
     }
     return mapping.get(key, [])

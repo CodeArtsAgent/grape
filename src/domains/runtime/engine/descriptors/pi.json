@@ -1,0 +1,32 @@
+{
+  "canonical": "pi",
+  "aliases": [],
+  "protocol": "ndjson",
+  "discover": {
+    "cli": "pi",
+    "pip": ""
+  },
+  "display": {
+    "name": "PI",
+    "dot_color": ""
+  },
+  "probe": {
+    "mode": "cli_run",
+    "command": [
+      "pi",
+      "--version"
+    ],
+    "light_args": [
+      "--version"
+    ]
+  },
+  "usage_retry": false,
+  "device_known": false,
+  "capabilities": {
+    "sandbox_installable": false,
+    "session_resume": false
+  },
+  "usage": {
+    "mode": "event_stream"
+  }
+}

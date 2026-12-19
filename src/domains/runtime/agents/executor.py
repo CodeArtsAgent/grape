@@ -9,6 +9,7 @@ from .codearts import CodeArtsBackend
 from .hermes import HermesBackend
 from .codex import CodexBackend
 from .dsh import DshBackend
+from .pi import PiBackend
 from .atomcode import AtomCodeBackend
 from .hwcloud import HwcloudBackend
 from .aishell_acp import AishellDshACPBackend
@@ -175,6 +176,7 @@ _BACKENDS = {
     "hermes": HermesBackend(),
     "codex": CodexBackend(),
     "dsh": DshBackend(),
+    "pi": PiBackend(),
     "atomcode": AtomCodeBackend(),
     "hwcloud": HwcloudBackend(),
     "aishell-dsh": AishellDshACPBackend(),
@@ -2362,9 +2364,9 @@ def _stream_agent_impl(prompt: str, cwd: str, session_id: str = "",
                     # 若收尾窗口内收到输出，视为 agent 已收尾（exit 以进程实际状态为准，不再强制 -9）
                     _killed = "-9" if _grace_tail.strip() == "" else "grace"
                     _grace_exit = -9 if not _grace_tail.strip() else (proc.returncode if proc.returncode is not None else -1)
-                    if backend.name == "atomcode":
+                    if backend.name in ("atomcode", "pi"):
                         if not _terminal_seen:
-                            _record_error("AtomCode JSONL ended without a terminal event")
+                            _record_error(f"{'AtomCode' if backend.name == 'atomcode' else 'Pi'} JSONL ended without a terminal event")
                         if error_events and _grace_exit == 0:
                             _grace_exit = 1
                     log.info(f"{label}{backend.name} hang fallback: tail_chars={len(_grace_tail)} outcome={_killed}")
@@ -2462,7 +2464,7 @@ def _stream_agent_impl(prompt: str, cwd: str, session_id: str = "",
                 if not line:
                     continue
                 parsed = backend.parse_output(line)
-                if parsed and backend.name == "atomcode":
+                if parsed and backend.name in ("atomcode", "pi"):
                     _terminal_seen = _terminal_seen or parsed.get("terminal", False)
                     if parsed.get("usage_total"):
                         _usage_fallback = parsed["usage_total"]
@@ -2504,9 +2506,9 @@ def _stream_agent_impl(prompt: str, cwd: str, session_id: str = "",
         # 结合系统日志启发式判定 OOM。
         _exit_code = proc.returncode
         _final_errors = list(error_events)
-        if backend.name == "atomcode":
+        if backend.name in ("atomcode", "pi"):
             if not _terminal_seen:
-                _final_errors.append("AtomCode JSONL ended without a terminal event")
+                _final_errors.append(f"{'AtomCode' if backend.name == 'atomcode' else 'Pi'} JSONL ended without a terminal event")
             if _final_errors and _exit_code == 0:
                 _exit_code = 1
         # Issue #494：超时类死亡显式归因——returncode=124（timeout 命令）/ -15（SIGTERM）
@@ -3546,6 +3548,14 @@ def _run_cloud_sandbox(sandbox, backend, prompt, cwd, proc_env, session_id,
 
     collected_text = []
     _last_output = time.time()
+    _pi_stream = {"terminal": False, "error": False}
+
+    def _pi_stream_failure():
+        if _pi_stream["error"]:
+            return "Pi JSONL reported an error"
+        if not _pi_stream["terminal"]:
+            return "Pi JSONL ended without a terminal event"
+        return ""
     _SILENT_TIMEOUT = 300  # 5 分钟无输出 → kill
     _stream_q = _queue.Queue()
     _stream_done = _threading.Event()
@@ -3573,6 +3583,9 @@ def _run_cloud_sandbox(sandbox, backend, prompt, cwd, proc_env, session_id,
             _out.append(("text", _red))
             return _out
         _et = _p.get("type", "")
+        if backend.name == "pi":
+            _pi_stream["terminal"] |= bool(_p.get("terminal"))
+            _pi_stream["error"] |= _et == "error"
         if _et == "text":
             _red = _redact_text(_p.get("text", ""))
             collected_text.append(_red)
@@ -3704,6 +3717,9 @@ def _run_cloud_sandbox(sandbox, backend, prompt, cwd, proc_env, session_id,
                     _done_stop = item.get("stop_reason", "")
                     _done_sid = item.get("session_id", "")
                     _done_errors = item.get("errors", [])
+                if backend.name == "pi" and _done_exit == 0 and (_failure := _pi_stream_failure()):
+                    _done_exit = 1
+                    _done_errors = [*_done_errors, _failure]
                     # 如果有 collected_text，用 collected_text 作为 final_text
                     final_text = _redact_text("".join(collected_text))
                     _refresh_stop.set()
@@ -3802,6 +3818,9 @@ def _run_cloud_sandbox(sandbox, backend, prompt, cwd, proc_env, session_id,
     # 每环节新建——sandbox_id 放入 done event，kill 由 cloud_worker finally 统一处理
     _sandbox_id = getattr(sandbox, '_sandbox_id', '')
 
+    if backend.name == "pi" and exit_code == 0 and (_failure := _pi_stream_failure()):
+        exit_code = 1
+        stderr = (stderr + "\n" + _failure).strip()
     log.info(f"{label}cloud sandbox done: exit={exit_code}, text_len={len(final_text)}")
     if exit_code != 0:
         log.warning(f"{label}cloud sandbox exit={exit_code} text={final_text[:300]!r} stderr={stderr[:300]!r}")

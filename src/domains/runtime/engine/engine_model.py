@@ -1090,6 +1090,15 @@ def _codearts_path() -> str:
     return os.path.expanduser("~/.codeartsdoer/codearts_cli.json")
 
 
+def _pi_path() -> str:
+    """PI 的模型配置路径：``<PI_HOME>/config.json``（默认 ``~/.pi/config.json``）。
+
+    与其它引擎一致，``*_HOME`` 环境变量可覆盖配置根目录。
+    """
+    home = os.environ.get("PI_HOME", os.path.expanduser("~/.pi"))
+    return os.path.join(home, "config.json")
+
+
 def _hermes_model() -> str:
     path = _hermes_path()
     if not os.path.isfile(path):
@@ -1200,6 +1209,28 @@ def _dsh_model() -> str:
     return _profile_patch_model(paths)
 
 
+def _pi_model() -> str:
+    """PI 的默认模型：``<PI_HOME>/config.json`` 的顶层 ``model``（或 ``default_model``）。
+
+    只取模型名，apiKey/base_url 绝不进入返回值（与既有解析器同一安全约束）。
+    配置缺失/不可解析返回空串（注册侧不写，不编造）。
+    """
+    path = _pi_path()
+    if not os.path.isfile(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(cfg, dict):
+        return ""
+    model = cfg.get("model") or cfg.get("default_model")
+    if isinstance(model, dict):
+        model = model.get("name") or model.get("id")
+    return _sanitize(model)
+
+
 def _atomcode_model() -> str:
     """atomcode config.toml 的默认模型：default_model 标量或 default_provider 段内 model。
 
@@ -1272,6 +1303,7 @@ _PARSERS = {
     "codearts": _codearts_model,
     "aishell-dsh": _aishell_dsh_model,
     "dsh": _dsh_model,
+    "pi": _pi_model,
     "atomcode": _atomcode_model,
     "codex": _codex_model,
 }
@@ -1319,6 +1351,8 @@ def _config_signature(name: str) -> tuple:
     if name == "dsh":
         sig.append(_sig_glob(os.environ.get("DSH_HOME", os.path.expanduser("~/.dsh")),
                              "profiles", "*", "cordis.patch.yml"))
+    if name == "pi":
+        sig.append(_sig_file(_pi_path()))
     if name == "aishell-dsh":
         sig.append(_sig_glob(os.environ.get("AISHELL_HOME", os.path.expanduser("~/.aishell")),
                              "profiles", "acp", "*.patch.yml"))

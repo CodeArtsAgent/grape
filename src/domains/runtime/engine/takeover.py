@@ -2877,7 +2877,7 @@ EXPECT_NO_GENERATION = _ExpectNoGeneration()
 
 def _engine_backend(engine_name: str) -> str:
     name = str(engine_name or "").lower()
-    for backend in ("hermes", "codearts", "codex", "dsh", "hwcloud", "atomcode"):
+    for backend in ("hermes", "codearts", "codex", "dsh", "pi", "hwcloud", "atomcode"):
         if backend in name:
             return backend
     return "opencode"
